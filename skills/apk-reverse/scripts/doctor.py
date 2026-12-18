@@ -169,7 +169,8 @@ def tool_info():
         ('adb-devices', ['adb', 'devices']),
     ]
     for name, cmd in probes:
-        if cmd[0] != sys.executable and which(cmd[0]) is None:
+        executable = which(cmd[0]) if cmd[0] != sys.executable else sys.executable
+        if not executable:
             # A tool that ships as a runnable .jar is not on PATH but is still usable via
             # `java -jar`. Reporting it missing would make the report lie downward.
             jar_hit = _PROBE.find_jar(name)
@@ -181,7 +182,7 @@ def tool_info():
             else:
                 out[name] = {'path': None, 'version': None, 'note': 'not on PATH'}
             continue
-        rc, txt = run(cmd)
+        rc, txt = run([executable, *cmd[1:]])
         first = ''
         for line in txt.splitlines():
             line = line.strip()
@@ -189,11 +190,29 @@ def tool_info():
                 first = line
                 break
         out[name] = {
-            'path': which(cmd[0]) or cmd[0],
+            'path': executable,
             'version': first[:160],
             'note': '' if rc == 0 else 'exit %d: %s' % (rc, txt[:120]),
         }
     return out
+
+
+def compatibility_warnings(tools):
+    """Report inconsistent components without guessing a target Android API."""
+    issues = []
+    versions = {}
+    for name in ('java', 'javac'):
+        version = tools[name]['version'] or ''
+        match = re.search(r'(?:version "?|javac )(?:1\.)?(\d+)', version)
+        if match:
+            versions[name] = int(match[1])
+    if len(set(versions.values())) > 1:
+        issues.append('Java runtime and compiler major versions differ. Check PATH and JAVA_HOME.')
+    roots = {os.path.dirname(tools[name]['path']) for name in ('apksigner', 'zipalign')
+             if tools[name]['path'] and not tools[name]['path'].endswith('.jar')}
+    if len(roots) > 1:
+        issues.append('apksigner and zipalign come from different directories. Check SDK build-tools versions.')
+    return issues
 
 
 def java_toolchain():
@@ -381,45 +400,38 @@ def scan_scripts(cap_results):
 # ---------------------------------------------------------------- device
 
 def device_report(serial=None):
-    if which('adb') is None:
-        return {'available': False, 'reason': 'adb not on PATH',
+    adb = which('adb')
+    if not adb:
+        return {'available': False, 'reason': 'adb unavailable or disabled',
                 'devices': [], 'root': False, 'device_frida_processes': []}
-    cmd = ['adb'] + (['-s', serial] if serial else []) + ['devices', '-l']
+    cmd = [adb, 'devices', '-l']
     rc, txt = run(cmd, timeout=20)
     if rc != 0:
         return {'available': False, 'reason': txt[:200], 'devices': [],
                 'root': False, 'device_frida_processes': []}
-    devices = []
-    for line in txt.splitlines()[1:]:
-        line = line.strip()
-        if not line or line.startswith('*'):
-            continue
-        parts = line.split()
-        if len(parts) >= 2:
-            devices.append({'serial': parts[0], 'state': parts[1],
-                            'info': ' '.join(parts[2:])[:160]})
-    out = {'available': True, 'devices': devices, 'raw': txt[:400], 'root': False,
+    devices = caps.online_devices(txt, serial)
+    out = {'available': bool(devices), 'devices': devices, 'raw': txt[:400], 'root': False,
            'device_frida_processes': []}
     if not devices:
-        out['reason'] = 'no device/emulator attached'
+        out['reason'] = 'requested device is not online' if serial else 'no online device/emulator'
         return out
 
     tgt = serial or devices[0]['serial']
     props = {}
     for key in ('ro.product.cpu.abi', 'ro.product.cpu.abilist', 'ro.build.version.release',
                 'ro.build.version.sdk', 'ro.product.model'):
-        rc, v = run(['adb', '-s', tgt, 'shell', 'getprop', key], timeout=15)
+        rc, v = run([adb, '-s', tgt, 'shell', 'getprop', key], timeout=15)
         props[key] = v if rc == 0 else ''
     out['target'] = tgt
     out['props'] = props
 
     # root?
-    rc, v = run(['adb', '-s', tgt, 'shell', 'su -c id'], timeout=15)
+    rc, v = run([adb, '-s', tgt, 'shell', 'su -c id'], timeout=15)
     out['root'] = (rc == 0 and 'uid=0' in v)
     out['root_raw'] = v[:120]
 
     # clock skew: a classic silent experiment-poisoner
-    rc, dev_epoch = run(['adb', '-s', tgt, 'shell', 'date +%s'], timeout=15)
+    rc, dev_epoch = run([adb, '-s', tgt, 'shell', 'date +%s'], timeout=15)
     try:
         dev_t = int(dev_epoch.strip())
         out['clock_skew_s'] = abs(time.time() - dev_t)
@@ -427,14 +439,14 @@ def device_report(serial=None):
         out['clock_skew_s'] = None
 
     # leftover forwards and proxies
-    rc, fwd = run(['adb', '-s', tgt, 'forward', '--list'], timeout=15)
+    rc, fwd = run([adb, '-s', tgt, 'forward', '--list'], timeout=15)
     out['forwards'] = [row for row in fwd.splitlines() if row.strip()][:10]
-    rc, prox = run(['adb', '-s', tgt, 'shell', 'settings get global http_proxy'], timeout=15)
+    rc, prox = run([adb, '-s', tgt, 'shell', 'settings get global http_proxy'], timeout=15)
     out['http_proxy'] = prox.strip()[:120]
 
     # is a frida server already running on device? (a common source of "the app
     # suddenly detects instrumentation" while you believe nothing is attached)
-    rc, ps = run(['adb', '-s', tgt, 'shell', 'ps -A'], timeout=20)
+    rc, ps = run([adb, '-s', tgt, 'shell', 'ps -A'], timeout=20)
     hits = [row for row in ps.splitlines()
             if 'frida' in row.lower() and 'grep' not in row.lower()]
     out['device_frida_processes'] = [h.strip()[:140] for h in hits[:6]]
@@ -470,6 +482,7 @@ def main():
         description='Check what this environment can actually do. Exit 0 = nothing '
                     'blocked, 3 = a capability is blocked, 2 = usage, 4 = internal.')
     ap.add_argument('--device', default=None, metavar='SERIAL', help='probe this device')
+    ap.add_argument('--share', action='store_true', help='emit a limited JSON summary without paths, raw tool output or device IDs')
     ap.add_argument('--scripts', action='store_true', help='per-script runnability table')
     ap.add_argument('--capabilities', action='store_true',
                     help='every capability with its missing atoms and next actions '
@@ -479,9 +492,9 @@ def main():
 
     try:
         py = {'version': '%d.%d.%d' % sys.version_info[:3],
-              'ok': sys.version_info[:2] >= (3, 9),
-              'note': '' if sys.version_info[:2] >= (3, 9)
-                      else 'scripts target 3.9+; older interpreters may fail on syntax'}
+              'ok': sys.version_info[:2] >= (3, 11),
+              'note': '' if sys.version_info[:2] >= (3, 11)
+                      else 'scripts target 3.11+; older interpreters may fail on syntax'}
         dev = device_report(args.device)
         # Hand the device facts to the registry so it does not re-probe the device.
         _PROBE.set_device({
@@ -510,7 +523,7 @@ def main():
     py_files = sum(1 for r in rows if r['kind'] == 'py')
     js_files = total - py_files
 
-    warnings = []
+    warnings = compatibility_warnings(tools)
     for cid, r in cap_results.items():
         for m in r['partial']:
             warnings.append('%s: reduced -- %s' % (cid, m['atom']))
@@ -528,6 +541,17 @@ def main():
     hints = [cap_results[c]['next_action'] for c in caps.CAPABILITIES
              if c in cap_results and cap_results[c]['status'] == 'blocked'
              and cap_results[c]['next_action']]
+
+    if args.share:
+        print(json.dumps({
+            'status': status, 'exit_code': code, 'python': py['version'],
+            'tools_present': {k: bool(v['path']) for k, v in tools.items() if k != 'adb-devices'},
+            'online_devices': len(dev['devices']),
+            'compatibility_warnings': compatibility_warnings(tools),
+            'capabilities': {c: r['status'] for c, r in cap_results.items()},
+            'script_counts': counts,
+        }, indent=2))
+        return code
 
     if args.as_json:
         payload = {
@@ -578,6 +602,8 @@ def main():
     for line in capability_section(cap_results, verbose=args.capabilities):
         print(line)
 
+    for issue in compatibility_warnings(tools):
+        print('  WARNING   : ' + issue)
     print('\n--- tools ---')
     for name, info in tools.items():
         if name in ('adb-devices',):

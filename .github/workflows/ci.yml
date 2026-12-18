@@ -25,6 +25,7 @@ name: ci
 on:
   push:
   pull_request:
+  workflow_dispatch:
 #
 # NOTE ON TRIGGERS: no `paths:` filter, deliberately. A filter that watches only
 # `*.py` and the lint configuration would skip the structural gates on exactly the
@@ -37,12 +38,18 @@ permissions:
 
 jobs:
   test:
-    name: python ${{ matrix.python-version }}
-    runs-on: ubuntu-latest
+    name: ${{ matrix.os }} / Python ${{ matrix.python-version }}
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
+        os: [ubuntu-latest]
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+        include:
+          - os: windows-latest
+            python-version: "3.14"
+          - os: macos-latest
+            python-version: "3.14"
 
     env:
       PYTHONIOENCODING: utf-8
@@ -57,7 +64,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -79,23 +86,17 @@ jobs:
       - name: Structural gate - context budget
         run: python check_budget.py
 
-      - name: Structural gate - documented commands (if present)
-        run: |
-          if [ -f check_commands.py ]; then
-            python check_commands.py
-          else
-            echo "check_commands.py is not present in this revision; skipping."
-          fi
+      - name: Structural gate - documented commands
+        run: python check_commands.py
 
       - name: Structural gate - routing inventory matches the entry point
         run: python check_routing.py
 
-      - name: Regression suite
-        run: python -m pytest -q
+      - name: Validate evaluation cases
+        run: python check_evals.py
 
-      - name: Summarise skipped and expected-failure coverage
-        if: always()
-        run: python -m pytest -q -ra --no-header -p no:cacheprovider 2>&1 | tail -n 40
+      - name: Regression suite with skip and expected failure reasons
+        run: python -m pytest -q -ra
 
   lint:
     # Static checks over the same tracked surface the local commands cover, so what passes locally
@@ -118,7 +119,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 

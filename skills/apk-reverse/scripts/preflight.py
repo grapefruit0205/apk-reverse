@@ -27,6 +27,8 @@ import shutil
 import subprocess
 import sys
 
+from capabilities import Probe
+
 BLOCKER, WARN, OK, INFO = "BLOCKER", "WARN", "OK", "INFO"
 
 
@@ -67,22 +69,26 @@ def main() -> int:
     a = ap.parse_args()
 
     r = Report()
-    ADB = a.adb
+    host = Probe()
+    ADB = host.which(a.adb) or a.adb
 
     # ---- host tools -------------------------------------------------------
     for tool, why in (
         ("java", "dexlib2 patcher, apksigner"),
         ("python", "all scripts"),
     ):
-        found = shutil.which(tool)
+        found = host.which(tool)
         r.add(OK if found else WARN, "host:" + tool, found or "not on PATH",
               "" if found else "install it if you need " + why)
     for tool in ("apksigner", "zipalign", "aapt", "aapt2"):
-        found = shutil.which(tool)
+        found = host.which(tool)
         r.add(OK if found else INFO, "host:" + tool, found or "not on PATH",
               "" if found else "only needed for signing/manifest work; build-tools on PATH helps")
 
     # ---- adb + device selection ------------------------------------------
+    if os.environ.get('APKREV_NO_DEVICE') == '1':
+        r.add(BLOCKER, "adb", "device checks disabled by APKREV_NO_DEVICE", "")
+        return finish(r, a.as_json)
     if shutil.which(ADB) is None and not os.path.exists(ADB):
         r.add(BLOCKER, "adb", "executable not found: %s" % ADB, "pass --adb <path> or set $ADB")
         return finish(r, a.as_json)
@@ -108,6 +114,10 @@ def main() -> int:
     if len(online) > 1 and not a.serial:
         r.add(BLOCKER, "device", "%d devices online but no --serial given" % len(online),
               "pass --serial explicitly, or adb will pick one at random and you will debug the wrong target")
+        return finish(r, a.as_json)
+    if a.serial and not any(d[0] == a.serial for d in online):
+        r.add(BLOCKER, "device", "requested serial is not online", "check adb devices")
+        return finish(r, a.as_json)
     if not online:
         bad = ", ".join("%s(%s)" % (d[0], d[1]) for d in devices)
         r.add(BLOCKER, "device", "attached but not usable: %s" % bad,
@@ -230,7 +240,8 @@ def main() -> int:
 
 def finish(r: Report, as_json: bool) -> int:
     if as_json:
-        print(json.dumps({"worst": r.worst(),
+        status = {BLOCKER: "blocked", WARN: "partial"}.get(r.worst(), "ok")
+        print(json.dumps({"status": status, "worst": r.worst(),
                           "rows": [dict(level=lv, area=ar, detail=d, fix=f) for lv, ar, d, f in r.rows]},
                          indent=2, ensure_ascii=False))
         return 1 if r.worst() == BLOCKER else 0

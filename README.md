@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/newliver666/apk-reverse/stargazers"><img src="https://img.shields.io/github/stars/newliver666/apk-reverse?style=flat-square&label=stars&color=49454F" alt="stars"></a>
-  <a href="https://github.com/newliver666/apk-reverse/network/members"><img src="https://img.shields.io/github/forks/newliver666/apk-reverse?style=flat-square&label=forks&color=49454F" alt="forks"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/newliver666/apk-reverse?style=flat-square&color=49454F" alt="license"></a>
-  <img src="https://img.shields.io/badge/python-3.9%2B-49454F?style=flat-square&logo=python&logoColor=white" alt="python">
+  <a href="https://github.com/grapefruit0205/apk-reverse/stargazers"><img src="https://img.shields.io/github/stars/grapefruit0205/apk-reverse?style=flat-square&label=stars&color=49454F" alt="stars"></a>
+  <a href="https://github.com/grapefruit0205/apk-reverse/network/members"><img src="https://img.shields.io/github/forks/grapefruit0205/apk-reverse?style=flat-square&label=forks&color=49454F" alt="forks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/grapefruit0205/apk-reverse?style=flat-square&color=49454F" alt="license"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-49454F?style=flat-square&logo=python&logoColor=white" alt="python">
   <img src="https://img.shields.io/badge/platform-android-49454F?style=flat-square&logo=android&logoColor=white" alt="android">
-  <a href="https://github.com/newliver666/apk-reverse/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/newliver666/apk-reverse/ci.yml?style=flat-square&label=ci&color=49454F" alt="ci"></a>
+  <a href="https://github.com/grapefruit0205/apk-reverse/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/grapefruit0205/apk-reverse/ci.yml?style=flat-square&label=ci&color=49454F" alt="ci"></a>
 </p>
 
 <p align="center">
@@ -482,16 +482,33 @@ evidence record: `tests/` asserts what the scripts do (unit, CLI contract, no-de
 integration) and `tests/benchmark.md` records what a route did on a real target. `tests/README.md`
 states the split, and `.github/workflows/ci.yml` runs the gates plus the suite.
 
+## Reports and diagnostics
+
+Run from the repository root with Python 3.11 or newer. The comparable reports omit input paths
+and mask common identifiers. Choose a new file name each time.
+
+```sh
+python skills/apk-reverse/scripts/doctor.py --share
+python skills/apk-reverse/scripts/apk_diff.py old.apk new.apk --format html --output diff.html
+python skills/apk-reverse/scripts/redact.py session.log > filtered.txt
+```
+
+Use `json` or `markdown` in place of `html` for the same data. Reports compare content hashes,
+native libraries, manifest SHA-256 and requested permission names. Binary manifests need Android
+SDK `aapt`. A partial report with null permissions means the comparison was unavailable.
+Review filtered logs manually before sharing. Raw diagnostics and the legacy text diff retain
+their detailed output. See [evaluation checks](tests/README.md#evaluation-checks) for paired grading.
+
 ## Install
 
 This repository is a **skills repository**: the skill lives at `skills/apk-reverse/`, which is the
 layout the `skills` CLI resolves, and it is installed by name rather than by copying a directory:
 
 ```
-npx skills add newliver666/apk-reverse              # install every skill in the repo
-npx skills add newliver666/apk-reverse --list       # list what is here, install nothing
-npx skills add newliver666/apk-reverse --skill apk-reverse -y
-npx skills use  newliver666/apk-reverse@apk-reverse # use it once, without installing
+npx skills add grapefruit0205/apk-reverse              # install every skill in the repo
+npx skills add grapefruit0205/apk-reverse --list       # list what is here, install nothing
+npx skills add grapefruit0205/apk-reverse --skill apk-reverse -y
+npx skills use  grapefruit0205/apk-reverse@apk-reverse # use it once, without installing
 ```
 
 The CLI symlinks the skill into your agent's skills directory by default (`--copy` makes independent
@@ -520,16 +537,13 @@ export APKREV_TOOLS=<dir>:<dir>                  # POSIX
 The scripts themselves are plain `python3` and are designed to work identically on Windows, macOS and
 Linux; where a snippet is POSIX-only it is labelled. Nothing here assumes a Unix shell.
 
-**Measured on Windows only.** Every gate run, every test result and every figure in the evidence
-record comes from one host (Windows 10.0.26100, PowerShell 7, CPython 3.14). Cross-platform behaviour
-is a design intention, not an observation: treat another platform as `unverified` until the suite has
-been run there, and expect the usual suspects to be the difference — path separators, `os.pathsep` in
-`APKREV_TOOLS`, console encodings, and shell quoting in the ADB helpers. If you run the gates on
-macOS or Linux and they pass, that is a `observed` result worth recording next to this paragraph.
+The original evidence record was collected on Windows. This fork runs offline CI on Linux
+(Python 3.11–3.15), Windows and macOS (3.14). See [Actions](https://github.com/grapefruit0205/apk-reverse/actions/workflows/ci.yml)
+for individual results. Device tests remain separate.
 
 | Tool | Used for |
 |---|---|
-| Python 3.9+ | all scripts |
+| Python 3.11+ | all scripts |
 | **`droidasc`** (ASC) (**optional but strongly recommended — install this first**) | whole-APK cross-reference index: `findrefs` / `listclass` / `getclass` / `getmanifest`. One `pip install droidasc`, no JVM, no SDK, no index build. Turns "which of N thousand classes mentions this string" into a sub-second query, and it is the only route to a class whose name R8 mangled. **This is the tool an agent should reach for before any full decompile** — see `skills/apk-reverse/references/toolchain.md` §droidasc (ASC) — ask an APK "who references this?", in one query |
 | `ddc` (optional but strongly recommended) | single-binary dex→Java decompiler with query subcommands (`info`, `findrefs`, `strings --with-locations`, per-class decompile). No JVM. **Reads** what ASC **locates**; also reports package identity reliably — see `skills/apk-reverse/references/toolchain.md` §ddc — dex-to-Java with query subcommands (worth adopting) |
 | **`dexsql`** (optional but strongly recommended) | single-binary **SQL over the whole dex**, plus the APK manifest and `resources.arsc`, plus an MCP server. Its class-definition set matched `rasc`/`droidasc`/`ddc` exactly on four archives, and it answers what the other two cannot express: callers of a callee, field accesses, numeric constants, debug lines, annotations, hiddenapi flags. Reach for it when the question is a **join or an aggregate** — see `skills/apk-reverse/references/dexsql-sql-query-layer.md` |

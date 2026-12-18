@@ -34,7 +34,7 @@ notBefore, notAfter, days remaining, and a classification of the failure:
   OTHER              anything else, with the raw OpenSSL message
 
 Exit code: 0 if every host verified strictly, 2 if any host failed.
-Pure standard library, Python 3.9+.
+Pure standard library, Python 3.11+.
 
 USAGE
 -----

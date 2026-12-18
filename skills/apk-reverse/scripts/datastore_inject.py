@@ -50,7 +50,7 @@ Deploying the result: the app must not be running while you overwrite the file
 (it will rewrite the file on exit), so push, fix ownership/selinux context if
 needed, then start the app. Verify by reading the key back with --list.
 
-Pure standard library, Python 3.9+.
+Pure standard library, Python 3.11+.
 """
 import argparse
 import struct

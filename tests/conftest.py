@@ -100,6 +100,7 @@ def run_script(name, args=(), timeout=60, cwd=None, stdin=None, env=None):
     """
     argv = [PYTHON, str(script_path(name))] + [str(a) for a in args]
     child_env = dict(os.environ)
+    child_env["APKREV_NO_DEVICE"] = "1"
     child_env["PYTHONIOENCODING"] = "utf-8"
     child_env["PYTHONDONTWRITEBYTECODE"] = "1"
     if env:

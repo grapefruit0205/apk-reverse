@@ -51,7 +51,7 @@ USAGE
   python protobuf_decode_raw.py --reencode tree.json --out patched.bin --check body.bin
   python protobuf_decode_raw.py --selftest
 
-Stdlib only, Python 3.9+.
+Stdlib only, Python 3.11+.
 """
 
 import argparse

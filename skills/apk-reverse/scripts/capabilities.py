@@ -66,6 +66,7 @@ import ast
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -107,8 +108,8 @@ SMALI_JARS = [
 #   observed   -- timed in this repository, figure and source recorded
 #   unverified -- nobody here has timed it; the number is a planning aid only
 ATOMS = {
-    'python39': {
-        'name': 'Python 3.9+',
+    'python311': {
+        'name': 'Python 3.11+',
         'kind': 'python',
         'est_minutes': 0,
         'basis': 'observed',
@@ -351,7 +352,7 @@ GATE_FILES = {
 CAPABILITIES = {
     'dex_index_rust': {
         'name': 'Whole-APK dex index and single-class decompilation (rasc, the Rust ASC)',
-        'required': ['python39', 'tool:rasc'],
+        'required': ['python311', 'tool:rasc'],
         'optional': [],
         'scripts': ['rasc_build.py'],
         'note': 'the fastest indexer this kit documents -- same answers as droidasc on '
@@ -362,7 +363,7 @@ CAPABILITIES = {
     },
     'dex_index_python': {
         'name': 'Whole-APK dex index and single-class decompilation (droidasc, the Python ASC)',
-        'required': ['python39', 'tool:droidasc'],
+        'required': ['python311', 'tool:droidasc'],
         'optional': [],
         'note': 'one `pip install droidasc` away, and the cross-check for the Rust one: '
                 'their class-definition sets are compared in scripts/rasc_build.py --verify',
@@ -382,7 +383,7 @@ CAPABILITIES = {
     },
     'static_dex': {
         'name': 'Static dex / zip / strings analysis',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': [],
         'scripts': ['dexutil.py', 'dex_strings.py', 'dex_classdiff.py', 'dex_strpatch.py',
                     'dex_patch_bytes.py', 'dex_find_insn.py', 'dex_check_verifier.py',
@@ -392,7 +393,7 @@ CAPABILITIES = {
     },
     'static_native': {
         'name': 'Static ELF / .so analysis and constant patching',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': ['module:capstone'],
         'scripts': ['elf_plt.py', 'so_constpatch.py', 'svc_scan.py', 'native_crash.py'],
         'note': 'elf_plt and so_constpatch do not need capstone; svc_scan refuses to '
@@ -400,21 +401,21 @@ CAPABILITIES = {
     },
     'static_jadx': {
         'name': 'jadx decompilation',
-        'required': ['python39', 'tool:jadx'],
+        'required': ['python311', 'tool:jadx'],
         'optional': [],
         'note': 'preferred over reading smali by hand when the question is Java-level: '
                 'one command replaces a whole-tree search',
     },
     'static_apktool': {
         'name': 'apktool unpack / resource round-trip',
-        'required': ['python39', 'tool:apktool'],
+        'required': ['python311', 'tool:apktool'],
         'optional': ['tool:java'],
         'note': 'not on the dex-patching path; needed only when resources or the '
                 'manifest must be rebuilt as XML',
     },
     'smali_roundtrip': {
         'name': 'Smali disassemble / assemble round-trip',
-        'required': ['python39', 'tool:java', 'jars:smali'],
+        'required': ['python311', 'tool:java', 'jars:smali'],
         'optional': ['tool:javac'],
         'scripts': ['smtool.py', 'patch_smali.py'],
         'note': 'javac is only needed to compile a fixture (vmp_diff_harness.py); '
@@ -422,7 +423,7 @@ CAPABILITIES = {
     },
     'repack_unsigned': {
         'name': 'Repack an APK without signing (--no-sign path)',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': [],
         'scripts': ['repack.py'],
         'note': 'the unsigned path needs no Java tooling at all: it is zipfile plus '
@@ -430,7 +431,7 @@ CAPABILITIES = {
     },
     'repack_signed': {
         'name': 'Repack, align and sign an APK',
-        'required': ['python39', 'tool:java', 'tool:keytool', 'tool:zipalign',
+        'required': ['python311', 'tool:java', 'tool:keytool', 'tool:zipalign',
                      'artifact:signer'],
         'optional': ['tool:jarsigner'],
         'depends_on': ['repack_unsigned'],
@@ -440,13 +441,13 @@ CAPABILITIES = {
     },
     'device_static': {
         'name': 'On-device static work (pull, list, read files)',
-        'required': ['python39', 'tool:adb', 'device'],
+        'required': ['python311', 'tool:adb', 'device'],
         'optional': [],
         'scripts': ['devsh.py', 'preflight.py'],
     },
     'device_root': {
         'name': 'On-device privileged work (root shell)',
-        'required': ['python39', 'device_root'],
+        'required': ['python311', 'device_root'],
         'optional': [],
         'depends_on': ['device_static'],
         'scripts': ['coldstart.py', 'snap.py', 'grab_crash.py', 'lib_map.py'],
@@ -455,7 +456,7 @@ CAPABILITIES = {
     },
     'frida_dynamic': {
         'name': 'Frida dynamic instrumentation',
-        'required': ['python39', 'module:frida', 'tool:adb', 'device'],
+        'required': ['python311', 'module:frida', 'tool:adb', 'device'],
         'optional': ['tool:frida-cli', 'device_frida_server', 'device_root'],
         'scripts': ['run_probe.py', 'spawn_patch_detach.py', 'stalker_report.py',
                     'anti_detect_probe.js', 'hook_patch_only.js'],
@@ -464,14 +465,14 @@ CAPABILITIES = {
     },
     'frida_rpc': {
         'name': 'Frida RPC bridge (rpc.exports to host)',
-        'required': ['python39', 'module:frida', 'tool:adb', 'device'],
+        'required': ['python311', 'module:frida', 'tool:adb', 'device'],
         'optional': ['device_frida_server'],
         'depends_on': ['frida_dynamic'],
         'scripts': ['frida_rpc_serve.py', 'rpc_template.js'],
     },
     'dart_aot_full': {
         'name': 'Dart AOT full analysis (pool strings, caller index, disassembly)',
-        'required': ['python39', 'artifact:dart_snapshot'],
+        'required': ['python311', 'artifact:dart_snapshot'],
         'optional': ['module:capstone'],
         'scripts': ['dart_pool_strings.py', 'dart_pprefs.py', 'dart_disasm.py'],
         'note': 'without capstone the caller index and pool strings still work and the '
@@ -479,7 +480,7 @@ CAPABILITIES = {
     },
     'dex_dump_analysis': {
         'name': 'Dumped-dex analysis (dedupe, structural checks, stub ratio)',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': ['module:frida'],
         'scripts': ['dex_dump_validate.py', 'dex_mem_scan.py'],
         'note': 'the validators need nothing but the standard library; frida is only '
@@ -487,7 +488,7 @@ CAPABILITIES = {
     },
     'protocol_decode': {
         'name': 'Schema-free protobuf decoding',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': [],
         'scripts': ['protobuf_decode_raw.py', 'datastore_inject.py'],
         'note': 'no third-party module: the decoder and the DataStore container are '
@@ -495,7 +496,7 @@ CAPABILITIES = {
     },
     'kernel_side': {
         'name': 'Kernel-side scaffold generation and build',
-        'required': ['python39'],
+        'required': ['python311'],
         'optional': ['toolchain:ndk'],
         'scripts': ['kernelsu_syscall_mask.py', 'lsposed_scaffold.py'],
         'note': 'generating the KernelSU/APatch scaffold needs only python; actually '
@@ -503,7 +504,7 @@ CAPABILITIES = {
     },
     'publish_gate': {
         'name': 'Repository publish gates',
-        'required': ['python39', 'tool:git', 'file:check_repo.py', 'file:check_refs.py',
+        'required': ['python311', 'tool:git', 'file:check_repo.py', 'file:check_refs.py',
                      'file:check_commands.py'],
         'optional': ['file:scan_leaks.py'],
         'note': 'four independent gates: paths/frontmatter, reference resolution, '
@@ -542,6 +543,17 @@ ALL_ATOMS = _all_atoms()
 
 
 # ---------------------------------------------------------------- probing
+
+def online_devices(output, serial=None):
+    """Parse only ready transports, even when adb emits daemon startup messages."""
+    records = []
+    for line in output.splitlines():
+        parts = line.split(maxsplit=2)
+        if len(parts) >= 2 and parts[1] == 'device' and (not serial or parts[0] == serial):
+            records.append({'serial': parts[0], 'state': parts[1],
+                            'info': parts[2][:160] if len(parts) > 2 else ''})
+    return records
+
 
 def extra_tool_dirs():
     """Directories searched beyond PATH.
@@ -600,6 +612,8 @@ class Probe:
     def which(self, name):
         if name in self._tool_cache:
             return self._tool_cache[name]
+        if name == 'adb' and os.environ.get('APKREV_NO_DEVICE') == '1':
+            return None
         hit = shutil.which(name)
         if not hit:
             # The kit's own install step for this tool lands outside PATH (rasc is built into the
@@ -607,24 +621,37 @@ class Probe:
             # keeps the capability table from reporting BLOCKED at an agent that already did the
             # work -- see INSTALL_HINTS.
             for cand in INSTALL_HINTS.get(name, []):
-                if cand and os.path.isfile(cand):
+                if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
                     hit = cand
                     break
         if not hit:
-            exts = [''] if os.name != 'nt' else ['.exe', '.bat', '.cmd', '.ps1', '']
             for d in extra_tool_dirs():
-                for root, _dirs, files in os.walk(d):
-                    if root.count(os.sep) - d.count(os.sep) > 3:
-                        continue
-                    for f in files:
-                        stem, ext = os.path.splitext(f)
-                        if stem.lower() == name.lower() and ext.lower() in exts:
-                            hit = os.path.join(root, f)
-                            break
+                base = os.path.abspath(d)
+                for root, dirs, _files in os.walk(base):
+                    if root.count(os.sep) - base.count(os.sep) >= 3:
+                        dirs.clear()
+                    hit = shutil.which(name, path=root)
                     if hit:
                         break
                 if hit:
                     break
+        if not hit and name in ('java', 'javac', 'keytool', 'jarsigner') and os.getenv('JAVA_HOME'):
+            hit = shutil.which(name, path=os.path.join(os.environ['JAVA_HOME'], 'bin'))
+        if not hit and name in ('adb', 'aapt', 'aapt2', 'zipalign', 'apksigner', 'dexdump'):
+            for key in ('ANDROID_HOME', 'ANDROID_SDK_ROOT'):
+                sdk = os.getenv(key)
+                if not sdk:
+                    continue
+                base = os.path.join(sdk, 'build-tools')
+                paths = [os.path.join(sdk, 'platform-tools')]
+                if name != 'adb' and os.path.isdir(base):
+                    versions = sorted(os.listdir(base), key=lambda v: tuple(map(int, re.findall(r'\d+', v))), reverse=True)
+                    paths.extend(os.path.join(base, v) for v in versions)
+                hit = shutil.which(name, path=os.pathsep.join(paths))
+                if hit:
+                    break
+        if hit:
+            hit = os.path.abspath(hit)
         self._tool_cache[name] = hit
         return hit
 
@@ -768,27 +795,21 @@ class Probe:
         if self._device_probed:
             return self._device
         self._device_probed = True
-        if not self.which('adb'):
-            self._device = {'available': False, 'reason': 'adb not on PATH',
+        adb = self.which('adb')
+        if not adb:
+            self._device = {'available': False, 'reason': 'adb unavailable',
                             'devices': [], 'root': False, 'frida_server': None}
             return self._device
-        rc, txt = _run(['adb', 'devices'], timeout=20)
-        devices = []
-        for line in txt.splitlines()[1:]:
-            line = line.strip()
-            if not line or line.startswith('*'):
-                continue
-            parts = line.split()
-            if len(parts) >= 2 and parts[1] == 'device':
-                devices.append(parts[0])
+        rc, txt = _run([adb, 'devices'], timeout=20)
+        devices = [row['serial'] for row in online_devices(txt)] if rc == 0 else []
         out = {'available': bool(devices), 'devices': devices, 'root': False,
                'frida_server': None,
                'reason': '' if devices else (txt.strip()[:160] or 'no device attached')}
         if devices:
             serial = devices[0]
-            rc, v = _run(['adb', '-s', serial, 'shell', 'su -c id'], timeout=15)
+            rc, v = _run([adb, '-s', serial, 'shell', 'su -c id'], timeout=15)
             out['root'] = rc == 0 and 'uid=0' in v
-            rc, ps = _run(['adb', '-s', serial, 'shell', 'ps -A'], timeout=20)
+            rc, ps = _run([adb, '-s', serial, 'shell', 'ps -A'], timeout=20)
             hits = [row for row in ps.splitlines()
                     if 'frida' in row.lower() and 'grep' not in row.lower()]
             if rc == 0:
@@ -804,7 +825,7 @@ class Probe:
             return False, 'unknown atom %r' % atom_id
         kind = spec['kind']
         if kind == 'python':
-            ok = sys.version_info[:2] >= (3, 9)
+            ok = sys.version_info[:2] >= (3, 11)
             return ok, 'python %d.%d.%d' % sys.version_info[:3]
         if kind == 'module':
             return self.module(spec['module']), 'module %s' % spec['module']
@@ -1038,6 +1059,7 @@ SCRIPT_CAPABILITIES = {
     'dex_check_verifier.py': ['static_dex'],
     'find_refs.py': ['static_dex'],
     'apk_diff.py': ['static_dex'],
+    'redact.py': [],
     'blob_decode.py': ['static_dex'],
     'elf_plt.py': ['static_native'],
     'so_constpatch.py': ['static_native'],

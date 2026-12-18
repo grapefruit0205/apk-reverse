@@ -6,16 +6,16 @@
 </p>
 
 <p align="center">
-  <a href="README.md">English</a> · <b>简体中文</b>
+  <a href="README.md">English</a> · <b>简体中文</b> · <a href="README.ko.md">한국어</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/newliver666/apk-reverse/stargazers"><img src="https://img.shields.io/github/stars/newliver666/apk-reverse?style=flat-square&label=stars&color=49454F" alt="stars"></a>
-  <a href="https://github.com/newliver666/apk-reverse/network/members"><img src="https://img.shields.io/github/forks/newliver666/apk-reverse?style=flat-square&label=forks&color=49454F" alt="forks"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/github/license/newliver666/apk-reverse?style=flat-square&color=49454F" alt="license"></a>
-  <img src="https://img.shields.io/badge/python-3.9%2B-49454F?style=flat-square&logo=python&logoColor=white" alt="python">
+  <a href="https://github.com/grapefruit0205/apk-reverse/stargazers"><img src="https://img.shields.io/github/stars/grapefruit0205/apk-reverse?style=flat-square&label=stars&color=49454F" alt="stars"></a>
+  <a href="https://github.com/grapefruit0205/apk-reverse/network/members"><img src="https://img.shields.io/github/forks/grapefruit0205/apk-reverse?style=flat-square&label=forks&color=49454F" alt="forks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/grapefruit0205/apk-reverse?style=flat-square&color=49454F" alt="license"></a>
+  <img src="https://img.shields.io/badge/python-3.11%2B-49454F?style=flat-square&logo=python&logoColor=white" alt="python">
   <img src="https://img.shields.io/badge/platform-android-49454F?style=flat-square&logo=android&logoColor=white" alt="android">
-  <a href="https://github.com/newliver666/apk-reverse/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/newliver666/apk-reverse/ci.yml?style=flat-square&label=ci&color=49454F" alt="ci"></a>
+  <a href="https://github.com/grapefruit0205/apk-reverse/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/grapefruit0205/apk-reverse/ci.yml?style=flat-square&label=ci&color=49454F" alt="ci"></a>
 </p>
 
 <p align="center">
@@ -396,10 +396,10 @@ scripts/                  参数化、与路径无关
 这个仓库是一个 **skills 仓库**：skill 位于 `skills/apk-reverse/`，这正是 `skills` CLI 解析的布局；安装是按名字进行的，而不是复制一个目录：
 
 ```
-npx skills add newliver666/apk-reverse              # install every skill in the repo
-npx skills add newliver666/apk-reverse --list       # list what is here, install nothing
-npx skills add newliver666/apk-reverse --skill apk-reverse -y
-npx skills use  newliver666/apk-reverse@apk-reverse # use it once, without installing
+npx skills add grapefruit0205/apk-reverse              # install every skill in the repo
+npx skills add grapefruit0205/apk-reverse --list       # list what is here, install nothing
+npx skills add grapefruit0205/apk-reverse --skill apk-reverse -y
+npx skills use  grapefruit0205/apk-reverse@apk-reverse # use it once, without installing
 ```
 
 CLI 默认把 skill 软链进你的 agent 的 skills 目录（`--copy` 则生成独立副本），`-g` 为所有项目安装而不是仅当前项目。仓库里只有一个 skill 时，`--skill apk-reverse` 今天是多余的；这里把它写出来，是因为等第二个 skill 存在时，正是它用来选中单个 skill。
@@ -419,11 +419,13 @@ export APKREV_TOOLS=<dir>:<dir>                  # POSIX
 
 脚本本身是纯 `python3`，并且意图在 Windows、macOS 和 Linux 上行为一致；凡有片段仅限 POSIX，都会标注出来。这里没有任何东西假定你用的是 Unix shell。
 
-**实测只在 Windows 上做过。** 每一次门禁运行、每一个测试结果、以及证据记录里的每一个数字，都来自同一台主机（Windows 10.0.26100、PowerShell 7、CPython 3.14）。跨平台行为是设计意图，不是观测结果：在别处跑通之前，把另一个平台当作 `unverified`，并预期差异出在几个老地方 —— 路径分隔符、`APKREV_TOOLS` 里的 `os.pathsep`、控制台编码，以及 ADB 辅助脚本里的 shell 引号转义。如果你在 macOS 或 Linux 上跑门禁并通过了，那是一个值得记在这段旁边的 `observed` 结果。
+原始实测记录来自 Windows。本分支配置了 Linux（Python 3.11–3.15）、Windows 和 macOS（3.14）的离线 CI。各平台的运行结果见 [Actions](https://github.com/grapefruit0205/apk-reverse/actions/workflows/ci.yml)。设备测试需单独验证。
+
+使用 `doctor.py --share` 输出精简诊断。用 `apk_diff.py old.apk new.apk --format html` 比较权限、清单哈希及原生库，也可选择 `json` 或 `markdown`。二进制清单需要 `aapt`，权限未知时标记为 `partial`。分享日志前可先运行 `redact.py session.log` 并人工复核。
 
 | 工具 | 用途 |
 |---|---|
-| Python 3.9+ | 所有脚本 |
+| Python 3.11+ | 所有脚本 |
 | **`droidasc`**（ASC）（**可选，但强烈建议——先装这个**） | 整 APK 交叉引用索引：`findrefs` / `listclass` / `getclass` / `getmanifest`。一句 `pip install droidasc`，无 JVM、无 SDK、无需建索引。把「这几千个类里哪一个提到过这个字符串」变成亚秒级查询，也是找到名字被 R8 混淆过的类的唯一路线。**这是 agent 在做任何完整反编译之前应当伸手去拿的工具** —— 见 `skills/apk-reverse/references/toolchain.md` §droidasc (ASC) —— 一次查询就能问一个 APK「谁引用了这个？」 |
 | `ddc`（可选，但强烈建议） | 单文件 dex→Java 反编译器，带查询子命令（`info`、`findrefs`、`strings --with-locations`、按类反编译）。无 JVM。**读** ASC 所**定位**的东西；也能可靠地报告包身份 —— 见 `skills/apk-reverse/references/toolchain.md` §ddc —— 带查询子命令的 dex 转 Java（值得采用） |
 | **`dexsql`**（可选，但强烈建议） | 单文件，**用 SQL 查询整个 dex**，外加 APK manifest 与 `resources.arsc`，并内置 MCP server。它的类定义集合在四个归档上与 `rasc`/`droidasc`/`ddc` 完全一致，而且能回答另两个表达不了的问题：某被调方法的调用者、字段访问、数值常量、调试行表、注解、hiddenapi 标志。当问题是**连接或聚合**时用它 —— 见 `skills/apk-reverse/references/dexsql-sql-query-layer.md` |

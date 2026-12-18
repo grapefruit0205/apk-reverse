@@ -73,3 +73,20 @@ unification work order; it is reproduced in `EXTENSION-test-harness.md` with own
   directory cannot itself become a finding.
 - Fixtures in `tests/fixtures/` are small, synthetic sample files. `tests/fixtures/apk/**` is
   owned by a different work item and is not touched from here.
+
+## Evaluation checks
+
+Run `python check_evals.py` from the repository root to validate IDs, prompts, assertions
+and file references. CI checks this inventory and tests the scorer with synthetic grades.
+It makes no model calls.
+
+For an independently graded iteration, put a `grading.json` in each
+`ITERATION/<case-id>/{with_skill,without_skill}/` directory outside the repository.
+For example, a case with four assertions could have
+`{"verdicts":["pass","fail","ungradable","pass"]}` in one arm. Use the assertion order
+in `skills/apk-reverse/evals/evals.json` and include all cases in both arms.
+
+Run `python check_evals.py --results ITERATION` to write `ITERATION/benchmark.json`.
+Exit 0 means every pair improved, 1 flags ties, declines or incomplete grading,
+and 2 indicates invalid input. Any ungradable assertion makes the pair's delta null.
+Keep transcripts private. Synthetic grades only test the scorer.
