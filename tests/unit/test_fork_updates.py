@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import zipfile
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -14,7 +15,8 @@ pytestmark = pytest.mark.unit
 
 def test_extra_tools_used_for_version_and_device(tmp_path, monkeypatch):
     doctor = load_script("doctor.py")
-    monkeypatch.delenv("APKREV_NO_DEVICE", raising=False)
+    for variable in ("APKREV_NO_DEVICE", "ANDROID_HOME", "ANDROID_SDK_ROOT", "JAVA_HOME"):
+        monkeypatch.delenv(variable, raising=False)
     monkeypatch.setenv("PATH", str(tmp_path / "empty"))
     monkeypatch.setenv("APKREV_TOOLS", str(tmp_path))
     adb = tmp_path / ("adb.exe" if os.name == "nt" else "adb")
@@ -35,7 +37,9 @@ def test_extra_tools_used_for_version_and_device(tmp_path, monkeypatch):
     assert doctor.device_report()["target"] == "B"
     assert probe.device()["devices"] == ["B"]
     assert any(c[1:] == ["version"] for c in calls)
-    assert all(c[0] == str(adb) for c in calls if c[0] != sys.executable)
+    adb_calls = [c for c in calls if c[1] in ("version", "devices", "-s")]
+    assert all(Path(c[0]) == adb for c in adb_calls)
+    assert any(c[1] == "-s" and c[2] == "B" for c in adb_calls)
     assert not doctor.device_report("C")["available"]
     assert not doctor.device_report("A")["devices"]
     assert not doctor.device_report("absent")["available"]
@@ -71,7 +75,7 @@ def test_sdk_numeric_order(tmp_path, monkeypatch):
         tool = tmp_path / "build-tools" / version / ("aapt.exe" if os.name == "nt" else "aapt")
         tool.parent.mkdir(parents=True)
         tool.touch(mode=0o755)
-    assert cap.Probe().which("aapt") == str(tool)
+    assert Path(cap.Probe().which("aapt")) == tool
 
 
 def make_apk(path, permission, lib):

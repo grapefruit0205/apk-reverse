@@ -30,9 +30,9 @@ import hashlib
 import html
 import json
 import os
+import re
 import subprocess
 import xml.etree.ElementTree as ET
-import re
 import zipfile
 
 from capabilities import Probe
@@ -104,7 +104,7 @@ def permissions(path, probe):
                               capture_output=True, encoding='utf-8', errors='replace')
     except (OSError, subprocess.TimeoutExpired):
         return None
-    if proc.returncode or not re.search(r'^package:\s*\S+', proc.stdout, re.M):
+    if proc.returncode or not re.search(r'^package:[ \t]*\S+', proc.stdout, re.M):
         return None
     names = set()
     for line in proc.stdout.splitlines():
@@ -144,7 +144,10 @@ def report(args, a, b, changes):
             return redact(value)
         return value
 
-    return clean(result)
+    # Only user-controlled strings are identifiers. Keep hexadecimal digests intact.
+    for field in ('permissions', 'native_libraries', 'entries'):
+        result[field] = clean(result[field])
+    return result
 
 
 def render(result, fmt):
